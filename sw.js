@@ -1,5 +1,5 @@
 /* WAiNK IT · 간단한 오프라인 캐시 (앱 껍데기만 캐시, AI 요청은 그대로 통과) */
-var CACHE = 'waink-shell-v2';
+var CACHE = 'waink-shell-v3';
 var ASSETS = [
   './',
   './index.html',

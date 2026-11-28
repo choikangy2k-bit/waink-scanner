@@ -12,32 +12,68 @@
   var MAX_COLLECTION = 60;
   var MAX_EDGE = 1280;
   var THUMB_EDGE = 420;
+  /* 모델 1회 시도 한도. 실측 정상 응답은 2~8초, 무응답 모델은 영원히 안 오므로
+     13초에서 끊고 다음 모델로 넘어간다(3개 시도 최대 39초). */
+  var MODEL_TIMEOUT_MS = 13000;
 
   var MODELS = {
-    /* Gemini 3.8 Flash가 현재 최신 Flash 모델 (2026-09 공개 · stable)
-       gemini-2.5 계열은 신규 사용자에게 닫혔고, 2.5-pro는 2026-12-01부터 3.8-flash로 자동 라우팅됨 */
-    gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
+    /* 2026-11-28 실호출 테스트 결과(실제 차량 사진 1장):
+       · gemini-3.8-flash → 5회 모두 실패. 2회는 503(과부하), 3회는 40초 동안 본문 0바이트(무응답 → 화면이 99%에서 멈춘 원인)
+       · gemini-3.6-flash → 2.4~7.8초에 정상 응답, 차종 정확(제네시스 GV80 · 신뢰도 98%)
+       · gemini-3.5-flash-lite → 1.8초에 정상 응답 (thinkingConfig는 400 오류라 보내지 않음)
+       그래서 기본은 3.6-flash, 3.8-flash는 목록에만 남겨 둠(응답이 정상화되면 선택 가능) */
+    gemini: ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o']
   };
 
   var PROVIDERS = {
-    gemini: { label: 'Gemini', model: 'gemini-3.8-flash', hint: 'Google AI Studio에서 무료 키를 받을 수 있어요.' },
+    gemini: { label: 'Gemini', model: 'gemini-3.6-flash', hint: 'Google AI Studio에서 무료 키를 받을 수 있어요.' },
     openai: { label: 'OpenAI', model: 'gpt-4o-mini', hint: 'platform.openai.com에서 키를 발급해요. (유료 크레딧 필요)' }
   };
 
   /* 구세대 Gemini 모델명 → 최신 모델 자동 마이그레이션
      (이미 키를 저장해 둔 사용자가 새로고침만 해도 바로 고쳐지도록) */
   var LEGACY_GEMINI = {
-    'gemini-2.5-flash': 'gemini-3.8-flash',
-    'gemini-2.5-flash-lite': 'gemini-3.8-flash',
-    'gemini-2.5-flash-image': 'gemini-3.8-flash',
-    'gemini-2.5-pro': 'gemini-3.8-flash',
-    'gemini-2.0-flash': 'gemini-3.8-flash',
-    'gemini-2.0-flash-lite': 'gemini-3.8-flash',
-    'gemini-1.5-flash': 'gemini-3.8-flash',
-    'gemini-1.5-pro': 'gemini-3.8-flash'
+    'gemini-2.5-flash': 'gemini-3.6-flash',
+    'gemini-2.5-flash-lite': 'gemini-3.6-flash',
+    'gemini-2.5-flash-image': 'gemini-3.6-flash',
+    'gemini-2.5-pro': 'gemini-3.6-flash',
+    'gemini-2.0-flash': 'gemini-3.6-flash',
+    'gemini-2.0-flash-lite': 'gemini-3.6-flash',
+    'gemini-1.5-flash': 'gemini-3.6-flash',
+    'gemini-1.5-pro': 'gemini-3.6-flash'
   };
   var MIGRATED_MODEL = '';
+
+  /* 2026-11-28 한 번만 실행하는 모델 교정: 응답이 멈춘 gemini-3.8-flash로 저장돼 있으면 3.6-flash로 바꿈.
+     플래그를 남기므로, 나중에 사용자가 직접 3.8-flash를 고르면 그 선택은 유지된다. */
+  var LS_MODEL_FIX = 'waink.modelfix.20261128';
+  var STALLED_MODELS = { 'gemini-3.8-flash': 1 }; /* 현재 무응답이 확인된 모델 */
+
+  /* 응답이 없던 모델을 기억해 두었다가 다음 스캔에서 먼저 시도하지 않음(무응답 12초를 다시 기다리지 않도록) */
+  var LS_MODEL_DOWN = 'waink.modeldown.v1';
+  function modelDownMap() {
+    try { return JSON.parse(localStorage.getItem(LS_MODEL_DOWN) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function markModelDown(name) {
+    if (!name) return;
+    try {
+      var d = modelDownMap();
+      d[name] = Date.now();
+      localStorage.setItem(LS_MODEL_DOWN, JSON.stringify(d));
+    } catch (e) { /* 저장 실패는 무시 */ }
+  }
+  function modelRecentlyDown(name) {
+    var d = modelDownMap();
+    var t = Number(d[name] || 0);
+    return !!t && (Date.now() - t) < 20 * 60 * 1000; /* 20분간은 뒤로 미룸 */
+  }
+  function clearModelDown(name) {
+    try {
+      var d = modelDownMap();
+      if (d[name]) { delete d[name]; localStorage.setItem(LS_MODEL_DOWN, JSON.stringify(d)); }
+    } catch (e) { /* 무시 */ }
+  }
 
   function migrateGeminiModel(name) {
     var m = str(name);
@@ -243,6 +279,17 @@
         var storedGemini = str(s.models.gemini);
         var fixedGemini = migrateGeminiModel(storedGemini);
         if (fixedGemini) base.models.gemini = fixedGemini;
+        /* 한 번만: 무응답 중인 모델로 저장돼 있으면 동작하는 모델로 교체 */
+        var fixDone = false;
+        try { fixDone = localStorage.getItem(LS_MODEL_FIX) === 'done'; } catch (e3) { fixDone = true; }
+        if (!fixDone) {
+          try { localStorage.setItem(LS_MODEL_FIX, 'done'); } catch (e4) { /* 무시 */ }
+          if (STALLED_MODELS[base.models.gemini]) {
+            base.models.gemini = PROVIDERS.gemini.model;
+            fixedGemini = base.models.gemini;
+            MIGRATED_MODEL = base.models.gemini;
+          }
+        }
         if (str(s.models.openai)) base.models.openai = str(s.models.openai);
         /* 저장된 모델명이 구세대면 localStorage도 바로 새 이름으로 덮어씀 */
         if (storedGemini && fixedGemini && fixedGemini !== storedGemini) {
@@ -645,32 +692,63 @@
     { at: 0.78, text: '세대와 트림을 추정하는 중…' }
   ];
 
+  /* 진행 바가 끝까지 찬 뒤(AI 응답 대기)에 보여 줄 문구 — 경과 초를 함께 표시 */
+  var SCAN_WAIT_TEXTS = [
+    'AI가 차량을 정밀 분석 중…',
+    'AI가 사진 속 단서를 정리하는 중…',
+    '거의 다 됐어요. 결과를 정리하는 중…'
+  ];
+
+  var scanUI = null;
+  function scanNote(text) {
+    if (scanUI && scanUI.note) scanUI.note(text);
+  }
+
   function startScanUI(duration) {
     dom.stage.classList.add('is-scanning');
     dom.scanStatus.hidden = false;
     dom.scanBar.style.width = '4%';
     dom.scanText.textContent = SCAN_STEPS[0].text;
     var t0 = Date.now();
-    var raf = null;
+    var note = '';
+    var stopped = false;
 
-    function tick() {
-      var p = clamp((Date.now() - t0) / duration, 0, 1);
-      dom.scanBar.style.width = Math.round(4 + p * 94) + '%';
-      var cur = SCAN_STEPS[0].text;
-      for (var i = 0; i < SCAN_STEPS.length; i++) {
-        if (p >= SCAN_STEPS[i].at) cur = SCAN_STEPS[i].text;
+    function paint() {
+      if (stopped) return;
+      var elapsed = (Date.now() - t0) / 1000;
+      var p = clamp((elapsed * 1000) / duration, 0, 1);
+      dom.scanBar.style.width = Math.round(4 + p * 96) + '%';
+      dom.scanBar.classList.toggle('is-waiting', p >= 1);
+
+      var text;
+      if (p >= 1) {
+        /* 2초 연출이 끝난 뒤: 멈춘 것처럼 보이지 않게 문구가 바뀌고 경과 초가 올라감 */
+        var idx = elapsed < 12 ? 0 : (elapsed < 24 ? 1 : 2);
+        text = (note || SCAN_WAIT_TEXTS[idx]) + ' ' + Math.floor(elapsed) + '초';
+      } else {
+        text = SCAN_STEPS[0].text;
+        for (var i = 0; i < SCAN_STEPS.length; i++) {
+          if (p >= SCAN_STEPS[i].at) text = SCAN_STEPS[i].text;
+        }
       }
-      if (dom.scanText.textContent !== cur) dom.scanText.textContent = cur;
-      if (p < 1) raf = requestAnimationFrame(tick);
+      if (dom.scanText.textContent !== text) dom.scanText.textContent = text;
     }
-    raf = requestAnimationFrame(tick);
 
-    return function stop() {
-      if (raf) cancelAnimationFrame(raf);
-      dom.scanBar.style.width = '100%';
-      dom.scanStatus.hidden = true;
-      dom.stage.classList.remove('is-scanning');
-      dom.scanBar.style.width = '0%';
+    /* rAF는 백그라운드에서 멈출 수 있어 경과 초는 setInterval로 갱신 */
+    var timer = setInterval(paint, 120);
+    paint();
+
+    return {
+      note: function (text) { note = str(text) || ''; },
+      stop: function () {
+        stopped = true;
+        clearInterval(timer);
+        dom.scanBar.classList.remove('is-waiting');
+        dom.scanBar.style.width = '100%';
+        dom.scanStatus.hidden = true;
+        dom.stage.classList.remove('is-scanning');
+        dom.scanBar.style.width = '0%';
+      }
     };
   }
 
@@ -725,7 +803,7 @@
     setHint('스캔 중… 차량을 찾고 있어요.');
 
     var duration = useDemo ? 2300 : 2000;
-    var stopUI = startScanUI(duration);
+    scanUI = startScanUI(duration);
     sfx.scan();
     if (navigator.vibrate) buzz([8, 30, 8]);
 
@@ -743,7 +821,7 @@
       await sleep(Math.max(0, duration - 300));
     }
 
-    stopUI();
+    if (scanUI) { scanUI.stop(); scanUI = null; }
     state.busy = false;
     dom.btnScan.disabled = false;
     dom.btnGallery.disabled = false;
@@ -784,10 +862,59 @@
     var provider = state.settings.provider;
     var key = activeKey();
     if (!key) throw new AppError('NO_KEY', 'API 키가 등록되어 있지 않아요. 설정에서 키를 넣거나 데모 모드로 스캔해 주세요.');
-    var raw = provider === 'openai'
-      ? await callOpenAI(dataUrl, key)
-      : await callGemini(dataUrl, key);
-    return normalizeResult(raw);
+    if (provider === 'openai') return normalizeResult(await callOpenAI(dataUrl, key));
+
+    /* 한 모델이 무응답·과부하면 다음 모델로 자동 재시도 (Gemini 3.8-flash 무응답 대응) */
+    var chain = geminiChain();
+    var tried = [];
+    var lastErr = null;
+    for (var i = 0; i < chain.length; i++) {
+      var model = chain[i];
+      if (i > 0) scanNote('AI 응답이 없어 다른 모델로 다시 시도하는 중…');
+      try {
+        var raw = await callGemini(dataUrl, key, model);
+        clearModelDown(model);
+        if (i > 0) {
+          /* 자동 복구: 다음부터는 응답이 오는 모델로 바로 호출되게 저장 */
+          state.settings.models.gemini = model;
+          persistSettings();
+          MIGRATED_MODEL = '';
+          toast(model + '로 자동 전환했어요 · 이제 스캔이 바로 됩니다');
+        }
+        return normalizeResult(raw);
+      } catch (e) {
+        lastErr = e;
+        var code = (e && e.code) || 'UNKNOWN';
+        tried.push(model + ':' + code);
+        if (!RECOVERABLE[code]) break; /* 키 오류·잘못된 요청은 다른 모델도 같으므로 중단 */
+        markModelDown(model);
+      }
+    }
+    if (lastErr && tried.length) {
+      lastErr.detail = (lastErr.detail ? lastErr.detail + ' · ' : '') + '시도: ' + tried.join(' → ');
+    }
+    throw lastErr || new AppError('UNKNOWN', 'AI 요청이 실패했어요. 잠시 후 다시 시도해 주세요.');
+  }
+
+  /* 재시도할 가치가 있는 실패(모델 무응답·과부하·한도) */
+  var RECOVERABLE = {
+    TIMEOUT: 1, NETWORK: 1, EMPTY: 1,
+    HTTP_500: 1, HTTP_502: 1, HTTP_503: 1, HTTP_504: 1, HTTP_429: 1
+  };
+
+  function geminiChain() {
+    var primary = migrateGeminiModel(str(state.settings.models.gemini)) || PROVIDERS.gemini.model;
+    var chain = [primary];
+    arr(MODELS.gemini).forEach(function (m) {
+      if (m && chain.indexOf(m) < 0) chain.push(m);
+    });
+    /* 최근 무응답이었던 모델은 뒤로 미룸 */
+    chain.sort(function (a, b) {
+      var da = modelRecentlyDown(a) ? 1 : 0;
+      var db = modelRecentlyDown(b) ? 1 : 0;
+      return da - db;
+    });
+    return chain.slice(0, 3);
   }
 
   function splitDataUrl(dataUrl) {
@@ -807,8 +934,8 @@
       try { json = text ? JSON.parse(text) : null; } catch (e) { json = null; }
       return { res: res, json: json, text: text };
     } catch (e) {
-      if (e && e.name === 'AbortError') {
-        throw new AppError('TIMEOUT', 'AI 응답이 너무 늦어요. 잠시 후 다시 시도해 주세요.');
+      if (e && (e.name === 'AbortError' || e.code === 20)) {
+        throw new AppError('TIMEOUT', 'AI가 ' + Math.round(timeoutMs / 1000) + '초 안에 응답하지 않았어요. 다른 모델로 다시 시도합니다.', 'no response in ' + timeoutMs + 'ms');
       }
       throw new AppError('NETWORK', '네트워크 오류로 AI에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', String(e && e.message ? e.message : e));
     } finally {
@@ -833,9 +960,17 @@
     return new AppError('HTTP_' + status, msg, detail);
   }
 
-  async function callGemini(dataUrl, key) {
-    var model = str(state.settings.models.gemini) || PROVIDERS.gemini.model;
+  async function callGemini(dataUrl, key, modelName) {
+    var model = str(modelName) || str(state.settings.models.gemini) || PROVIDERS.gemini.model;
     var data = splitDataUrl(dataUrl);
+    var gc = {
+      /* Gemini 3 계열은 temperature·topP·topK를 무시(향후 400 오류)하므로 보내지 않음 */
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json'
+    };
+    /* 사고(thinking) 토큰은 응답을 수십 초 늦추는 주범이라 끔.
+       lite·live·tts 계열은 thinkingConfig 자체를 받지 않아(400) 넣지 않는다. */
+    if (!/(lite|live|tts|image)/.test(model)) gc.thinkingConfig = { thinkingBudget: 0 };
     var body = {
       contents: [{
         role: 'user',
@@ -844,11 +979,7 @@
           { inline_data: { mime_type: data.mime, data: data.base64 } }
         ]
       }],
-      generationConfig: {
-        /* Gemini 3 계열은 temperature·topP·topK를 무시(향후 400 오류)하므로 보내지 않음 */
-        maxOutputTokens: 8192,
-        responseMimeType: 'application/json'
-      }
+      generationConfig: gc
     };
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
       encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
@@ -856,7 +987,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    }, 45000);
+    }, MODEL_TIMEOUT_MS);
 
     if (!out.res.ok) throw apiError('gemini', out.res.status, out.json, out.text);
     var json = out.json || {};

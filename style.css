@@ -427,6 +427,17 @@ a { color: var(--cyan); }
   box-shadow: 0 0 14px rgba(0, 212, 255, 0.7);
   transition: width 0.35s ease;
 }
+/* 진행 바가 끝까지 찬 뒤(AI 응답 대기)에 계속 흐르는 표시 — 멈춘 화면처럼 보이지 않게 */
+.scan-progress-bar.is-waiting {
+  width: 100%;
+  background: linear-gradient(90deg, var(--pink), var(--violet), var(--cyan), var(--pink));
+  background-size: 220% 100%;
+  animation: scanbar-flow 1.15s linear infinite;
+}
+@keyframes scanbar-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 220% 50%; }
+}
 
 .stage-flash {
   position: absolute;
