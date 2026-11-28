@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="WAiNK">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#1a2233"/>
+      <stop offset="60%" stop-color="#0a0f18"/>
+      <stop offset="100%" stop-color="#05060a"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#05060a"/>
+  <rect width="512" height="512" fill="url(#glow)"/>
+  <g>
+    <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FF3E9D"/>
+    <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#00D4FF" transform="rotate(90 256 256)"/>
+    <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#A855F7" transform="rotate(180 256 256)"/>
+    <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FFB020" transform="rotate(270 256 256)"/>
+  </g>
+  <circle cx="256" cy="256" r="42" fill="#05060a"/>
+  <circle cx="256" cy="256" r="42" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4"/>
+</svg>

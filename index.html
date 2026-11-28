@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#05060a" />
+<meta name="description" content="WAiNK IT — 카메라로 차량을 스캔해 제조사·차종·세대를 알려주는 차량 스캔 프로토타입" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="WAiNK" />
+<title>WAiNK IT · 차량 스캔</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ── 상단 바 ───────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 512 512" aria-hidden="true">
+        <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FF3E9D"/>
+        <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#00D4FF" transform="rotate(90 256 256)"/>
+        <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#A855F7" transform="rotate(180 256 256)"/>
+        <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FFB020" transform="rotate(270 256 256)"/>
+        <circle cx="256" cy="256" r="42" fill="#05060a"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-name">WAiNK</span>
+        <span class="brand-sub">VEHICLE SCANNER · 차량 스캔</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="icon-btn" id="btnSound" aria-pressed="true" aria-label="효과음 켜기/끄기" title="효과음">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="wave" d="M15.5 8.6a4.6 4.6 0 0 1 0 6.8M18.2 6a8.2 8.2 0 0 1 0 12"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="btnCollection" aria-label="차량 도감 열기" title="차량 도감">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="4.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="14.5" width="7" height="5" rx="1.4"/><rect x="13.5" y="14.5" width="7" height="5" rx="1.4"/></svg>
+        <span class="badge" id="colCount">0</span>
+      </button>
+      <button type="button" class="icon-btn" id="btnSettings" aria-label="설정 열기" title="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ── 카메라 / 뷰파인더 ─────────────────────────────── -->
+  <main class="stage" id="stage">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="snapshot" class="snapshot" hidden></canvas>
+
+    <div class="stage-placeholder" id="placeholder">
+      <div class="ph-mark">
+        <svg viewBox="0 0 512 512" aria-hidden="true">
+          <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FF3E9D"/>
+          <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#00D4FF" transform="rotate(90 256 256)"/>
+          <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#A855F7" transform="rotate(180 256 256)"/>
+          <path d="M256 256 L256 72 C332 82 392 130 410 200 C368 190 300 206 256 256 Z" fill="#FFB020" transform="rotate(270 256 256)"/>
+          <circle cx="256" cy="256" r="42" fill="#05060a"/>
+        </svg>
+      </div>
+      <p class="ph-title">차량을 스캔할 준비가 됐어요</p>
+      <p class="ph-desc" id="phDesc">카메라를 켜고 차 앞을 비추거나,<br />갤러리 사진을 불러오세요.</p>
+      <div class="ph-btns">
+        <button type="button" class="btn btn-primary" id="btnStartCam">카메라 켜기</button>
+        <button type="button" class="btn btn-ghost" id="btnPickFromPlaceholder">사진 선택</button>
+      </div>
+      <p class="ph-note">아이폰은 HTTPS 주소에서만 카메라가 열려요 · README 참고</p>
+    </div>
+
+    <div class="hud" id="hud" aria-hidden="true">
+      <span class="bracket tl"></span>
+      <span class="bracket tr"></span>
+      <span class="bracket bl"></span>
+      <span class="bracket br"></span>
+      <span class="hud-grid"></span>
+      <span class="hud-scanline" id="scanline"></span>
+      <span class="reticle"><i></i><i></i><b></b></span>
+      <div class="hud-top">
+        <span class="chip chip-live" id="chipMode"><em></em>STANDBY</span>
+        <span class="chip" id="chipProvider">DEMO</span>
+      </div>
+      <div class="hud-side">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="hud-bottom">
+        <span id="hudMeta">ISO 400 · f/1.8 · AF-C</span>
+        <span class="hud-rec"><i></i>WAiNK IT</span>
+      </div>
+    </div>
+
+    <div class="scan-status" id="scanStatus" hidden>
+      <div class="scan-title">SCANNING<span class="dots"><i></i><i></i><i></i></span></div>
+      <div class="scan-text" id="scanText">차량 윤곽을 분석하는 중…</div>
+      <div class="scan-progress"><div class="scan-progress-bar" id="scanBar"></div></div>
+    </div>
+
+    <div class="stage-flash" id="flash"></div>
+  </main>
+
+  <!-- ── 하단 컨트롤 ───────────────────────────────────── -->
+  <section class="controls" aria-label="스캔 컨트롤">
+    <button type="button" class="ctrl" id="btnGallery" aria-label="갤러리에서 사진 선택">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.6"/><path d="m4 17 4.8-4.6 3.4 3.2 3-2.8L20 17"/></svg>
+      <span>사진</span>
+    </button>
+
+    <button type="button" class="scan-btn" id="btnScan" aria-label="WAiNK IT 스캔 시작">
+      <span class="scan-btn-ring"></span>
+      <span class="scan-btn-core">
+        <span class="scan-btn-brand">WAiNK</span>
+        <span class="scan-btn-it">IT</span>
+      </span>
+    </button>
+
+    <button type="button" class="ctrl" id="btnFlip" aria-label="전면/후면 카메라 전환">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5a8 8 0 0 1 13.4-3.9L20 8"/><path d="M20 4v4h-4"/><path d="M20 14.5a8 8 0 0 1-13.4 3.9L4 16"/><path d="M4 20v-4h4"/></svg>
+      <span>전환</span>
+    </button>
+  </section>
+
+  <div class="under-controls">
+    <p class="hint" id="hint">차량 앞모습이나 뒷모습이 잘 보이게 맞춰 주세요.</p>
+    <button type="button" class="demo-pill" id="btnDemo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5h6M10 3.5v5.2L5.8 17a3 3 0 0 0 2.6 4.5h7.2a3 3 0 0 0 2.6-4.5L14 8.7V3.5"/><path d="M7.4 14.5h9.2"/></svg>
+      <span id="demoLabel">API 키 없이 데모로 스캔</span>
+    </button>
+  </div>
+
+  <footer class="foot">
+    <span>WAiNK IT · 팬메이드 프로토타입</span>
+    <span class="dot">•</span>
+    <span>결과는 참고용이에요</span>
+  </footer>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" hidden />
+
+<!-- ── 결과 시트 ───────────────────────────────────────── -->
+<div class="sheet" id="resultSheet" hidden>
+  <div class="sheet-backdrop" data-close-result></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="sheet-grip"></div>
+    <div class="sheet-scroll" id="resultBody"><!-- 동적 렌더 --></div>
+  </div>
+</div>
+
+<!-- ── 설정 모달 ───────────────────────────────────────── -->
+<div class="modal" id="settingsModal" hidden>
+  <div class="modal-backdrop" data-close-settings></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head">
+      <h2 id="settingsTitle">설정</h2>
+      <button type="button" class="icon-btn small" id="btnCloseSettings" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+
+      <div class="field">
+        <label class="field-label">비전 AI 제공자</label>
+        <div class="segmented" role="group" aria-label="AI 제공자 선택">
+          <button type="button" class="seg is-on" id="provGemini" data-provider="gemini">Gemini</button>
+          <button type="button" class="seg" id="provOpenAI" data-provider="openai">OpenAI</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="keyInput">API 키</label>
+        <div class="key-row">
+          <input type="password" id="keyInput" class="input" placeholder="API 키를 붙여넣으세요" autocomplete="off" autocapitalize="off" spellcheck="false" />
+          <button type="button" class="eye" id="btnEye" aria-label="키 보기">보기</button>
+        </div>
+        <p class="field-note" id="keyNote">키는 이 브라우저(localStorage)에만 저장되고 서버로 보내지 않아요.</p>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="modelInput">모델</label>
+        <input type="text" id="modelInput" class="input" list="modelList" autocomplete="off" spellcheck="false" />
+        <datalist id="modelList"></datalist>
+        <p class="field-note">기본값 그대로 써도 충분해요. 최신 모델명을 직접 넣어도 됩니다.</p>
+      </div>
+
+      <div class="field">
+        <label class="switch-row">
+          <span>
+            <strong>데모 모드</strong>
+            <small>API 키 없이 샘플 차량으로 스캔 흐름을 체험해요.</small>
+          </span>
+          <input type="checkbox" id="demoToggle" />
+          <i class="switch"></i>
+        </label>
+      </div>
+
+      <div class="links">
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini 키 발급 ↗</a>
+        <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI 키 발급 ↗</a>
+      </div>
+
+      <p class="warn">
+        프론트엔드에서 키를 직접 쓰는 방식이라 <strong>내가 만든 페이지의 소스에 키가 노출</strong>됩니다.
+        혼자 쓰는 용도에만 쓰고, 공개 배포할 때는 서버 프록시로 옮기는 걸 권해요.
+      </p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="btnClearKey">키 삭제</button>
+      <button type="button" class="btn btn-primary" id="btnSaveSettings">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── 도감 모달 ───────────────────────────────────────── -->
+<div class="modal" id="collectionModal" hidden>
+  <div class="modal-backdrop" data-close-collection></div>
+  <div class="modal-panel wide" role="dialog" aria-modal="true" aria-labelledby="collectionTitle">
+    <div class="modal-head">
+      <h2 id="collectionTitle">차량 도감 <span class="count" id="collectionCount">0</span></h2>
+      <button type="button" class="icon-btn small" id="btnCloseCollection" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="col-grid" id="collectionGrid"></div>
+      <div class="col-empty" id="colEmpty">
+        <p>아직 스캔 기록이 없어요.</p>
+        <p class="small">차량을 스캔하고 <strong>도감에 저장</strong>을 누르면 여기에 쌓여요.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost danger" id="btnClearCollection">전체 삭제</button>
+      <button type="button" class="btn btn-primary" id="btnCloseCollection2">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
