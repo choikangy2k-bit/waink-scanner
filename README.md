@@ -11,6 +11,20 @@
 
 ---
 
+## 0. 지금 바로 열기 (배포 주소)
+
+| 주소 | 설명 |
+|---|---|
+| <https://raw.githack.com/choikangy2k-bit/waink-scanner/main/index.html> | `main` 브랜치를 그대로 서빙 (푸시하면 자동 반영) |
+| <https://rawcdn.githack.com/choikangy2k-bit/waink-scanner/9ab912c/index.html> | 커밋 `9ab912c` 고정 주소 (항상 같은 버전) |
+
+- 저장소: <https://github.com/choikangy2k-bit/waink-scanner> (public)
+- 두 주소 모두 **HTTPS**라서 아이폰 사파리에서 카메라가 열립니다.
+- **처음 한 번만** raw.githack 안내 화면이 떠요 → `Open the page` 한 번 누르면, 그 뒤로는 바로 앱이 열립니다.
+- GitHub Pages(`https://choikangy2k-bit.github.io/waink-scanner/`)로 옮기고 싶으면 아래 **② GitHub Pages** 3단계를 한 번만 실행하면 됩니다. (저장소 설정에서 Pages를 켜야 해서 자동화가 안 됩니다)
+
+---
+
 ## 1. 폴더 구성
 
 ```
@@ -54,7 +68,7 @@ VS Code를 쓴다면 **Live Server** 확장의 `Go Live`도 같은 역할을 해
 2. `waink-scanner` **폴더째로** 끌어다 놓기
 3. 나오는 `https://xxxx-yyyy.netlify.app` 주소를 아이폰 사파리에서 열기
 
-### ② GitHub Pages — 계속 관리하기 좋음
+### ② GitHub Pages — 계속 관리하기 좋음 (현재 꺼져 있음, 3단계만 하면 켜짐)
 
 1. GitHub에서 새 저장소 만들기 (Public)
 2. `waink-scanner` **안의 파일들**(index.html, style.css, app.js, manifest.json, sw.js, icons 폴더)을 저장소 최상위에 업로드
