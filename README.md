@@ -16,10 +16,11 @@
 | 주소 | 설명 |
 |---|---|
 | <https://raw.githack.com/choikangy2k-bit/waink-scanner/main/index.html> | `main` 브랜치를 그대로 서빙 (푸시하면 자동 반영) |
-| <https://rawcdn.githack.com/choikangy2k-bit/waink-scanner/9ab912c/index.html> | 커밋 `9ab912c` 고정 주소 (항상 같은 버전) |
+| <https://rawcdn.githack.com/choikangy2k-bit/waink-scanner/4d67ae1/index.html> | 커밋 `4d67ae1` 고정 주소 (항상 같은 버전 · `gemini-3.8-flash` 반영본) |
 
 - 저장소: <https://github.com/choikangy2k-bit/waink-scanner> (public)
 - 두 주소 모두 **HTTPS**라서 아이폰 사파리에서 카메라가 열립니다.
+- `main` 주소는 CDN 캐시 때문에 푸시 후 몇 분~1시간 늦게 바뀔 수 있어요. 바로 확인하려면 아래처럼 고정 커밋 주소를 쓰거나, `curl -X DELETE 'https://raw.githack.com/purge?url=<주소>'`로 캐시를 비우면 됩니다.
 - **처음 한 번만** raw.githack 안내 화면이 떠요 → `Open the page` 한 번 누르면, 그 뒤로는 바로 앱이 열립니다.
 - GitHub Pages(`https://choikangy2k-bit.github.io/waink-scanner/`)로 옮기고 싶으면 아래 **② GitHub Pages** 3단계를 한 번만 실행하면 됩니다. (저장소 설정에서 Pages를 켜야 해서 자동화가 안 됩니다)
 
