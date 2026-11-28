@@ -16,7 +16,7 @@
 | 주소 | 설명 |
 |---|---|
 | <https://raw.githack.com/choikangy2k-bit/waink-scanner/main/index.html> | `main` 브랜치를 그대로 서빙 (푸시하면 자동 반영) |
-| <https://rawcdn.githack.com/choikangy2k-bit/waink-scanner/4d67ae1/index.html> | 커밋 `4d67ae1` 고정 주소 (항상 같은 버전 · `gemini-3.8-flash` 반영본) |
+| <https://rawcdn.githack.com/choikangy2k-bit/waink-scanner/572d23a/index.html> | 커밋 `572d23a` 고정 주소 (항상 같은 버전 · 스캔 멈춤 수정본) |
 
 - 저장소: <https://github.com/choikangy2k-bit/waink-scanner> (public)
 - 두 주소 모두 **HTTPS**라서 아이폰 사파리에서 카메라가 열립니다.
@@ -99,7 +99,7 @@ cloudflared tunnel --url http://localhost:8080
 
 | 제공자 | 키 발급 | 기본 모델 | 특징 |
 |---|---|---|---|
-| **Gemini** | <https://aistudio.google.com/apikey> → `API 키 만들기` | `gemini-3.8-flash` | 무료 등급으로 충분히 테스트 가능 |
+| **Gemini** | <https://aistudio.google.com/apikey> → `API 키 만들기` | `gemini-3.6-flash` | 무료 등급으로 충분히 테스트 가능 (3.8-flash는 2026-11-28 현재 무응답·503이 잦아 기본에서 제외) |
 | **OpenAI** | <https://platform.openai.com/api-keys> → `Create new secret key` | `gpt-4o-mini` | 결제 크레딧 필요, 사진 1장당 몇 원 수준 |
 
 - 키는 **그 브라우저의 localStorage에만** 저장되고, 어디로도 따로 보내지 않아요. (AI 제공자 서버로만 전송)
@@ -128,7 +128,8 @@ cloudflared tunnel --url http://localhost:8080
 | "HTTPS가 아니라..." 안내 | 위 3번(무료 배포)으로 HTTPS 주소를 만들어 접속하세요. `사진` 업로드는 HTTP에서도 됩니다. |
 | `401`/`403` 오류 | 키 앞뒤 공백, 복사 누락. 설정에서 키를 다시 붙여넣어 보세요. |
 | `429` 오류 | 무료 한도 초과. 잠시 뒤 다시, 또는 다른 제공자로 바꿔 보세요. |
-| `404` 오류 | 모델 이름이 틀렸어요. 설정의 모델 칸을 기본값(`gemini-3.8-flash`, `gpt-4o-mini`)으로. 구버전 `gemini-2.5-flash`는 신규 사용자에게 닫혔어요. |
+| `404` 오류 | 모델 이름이 틀렸어요. 설정의 모델 칸을 기본값(`gemini-3.6-flash`, `gpt-4o-mini`)으로. 구버전 `gemini-2.5-flash`는 신규 사용자에게 닫혔어요. |
+| 진행 바가 99%에서 멈춘 채 오래 걸려요 | 예전 버그(3.8-flash 무응답)입니다. `v3.8.1`부터는 **13초 안에 응답이 없으면 자동으로 다른 모델로 재시도**하고, "AI가 차량을 정밀 분석 중… 12초"처럼 경과 초가 계속 올라갑니다. 그래도 30초를 넘기면 오류 카드가 뜨고 `다시 시도`로 복구됩니다. |
 | 결과가 엉뚱해요 | 차량이 작거나 어두우면 정확도가 떨어져요. 가까이·밝게·정면으로. |
 | 설정·도감이 사라져요 | 시크릿 모드에서는 저장이 안 돼요. 일반 창에서 사용하세요. |
 | 화면이 하얗게 떠요 | 파일을 직접 열지 말고 서버(2번)로 접속하세요. |
@@ -153,6 +154,16 @@ cloudflared tunnel --url http://localhost:8080
 - **결과의 정확도**: AI가 사진만 보고 추정합니다. 실제 차량과 다를 수 있으니 참고용으로만 봐 주세요. 게임처럼 문 잠금 방식·경보기·GPS 유무를 알아내는 건 현실에서는 불가능합니다.
 - **상표**: 이 앱은 GTA 6의 가상 앱 `WAiNK`에 대한 **팬메이드 오마주**입니다. Rockstar Games와 아무 관련이 없고, `WAiNK` 명칭·로고를 그대로 쓴 공개 배포·상업적 사용은 권하지 않아요. 공개할 계획이라면 이름과 로고를 바꿔 주세요.
 - **저장 용량**: 사진 썸네일은 420px JPEG로 줄여 저장합니다. 브라우저 저장 공간이 가득 차면 오래된 기록부터 자동으로 정리돼요.
+- **모델 자동 폴백 (2026-11-28 추가)**: 선택한 Gemini 모델이 13초 안에 응답하지 않거나 503·429를 받으면 다음 모델로 자동 재시도합니다(최대 3개: `gemini-3.6-flash` → `gemini-3.5-flash-lite` → `gemini-3.8-flash`). 성공한 모델은 설정에 저장되고, 무응답 모델은 20분간 뒤로 밀립니다. 사고(thinking)는 `thinkingBudget: 0`으로 끕니다(lite 계열은 이 항목을 거부해 보내지 않음).
+
+### 2026-11-28 실호출 측정 (실제 차량 사진 1장 · 1280px JPEG · 앱과 동일 프롬프트)
+
+| 모델 | 결과 | 소요 | 판정 |
+|---|---|---|---|
+| `gemini-3.8-flash` | 5회 중 2회 HTTP 503(과부하), 3회는 40초간 본문 0바이트(무응답) | - | 사용 불가 |
+| `gemini-3.6-flash` + `thinkingBudget:0` | HTTP 200 · 제네시스 GV80 1세대 · 신뢰도 98% | 2.4~7.8초 (브라우저 실측 4.5초) | 기본 모델 |
+| `gemini-3.5-flash-lite` | HTTP 200 · 제네시스 GV80 · 정답 | 1.8초 | 1차 폴백 |
+| `gemini-3.6-flash` (thinking 켬) | HTTP 200 · 정답 | 5.6초 | 사고 토큰 때문에 느림 |
 
 ---
 
