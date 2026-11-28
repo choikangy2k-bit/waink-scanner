@@ -14,14 +14,38 @@
   var THUMB_EDGE = 420;
 
   var MODELS = {
-    gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-pro'],
+    /* Gemini 3.8 Flash가 현재 최신 Flash 모델 (2026-09 공개 · stable)
+       gemini-2.5 계열은 신규 사용자에게 닫혔고, 2.5-pro는 2026-12-01부터 3.8-flash로 자동 라우팅됨 */
+    gemini: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'],
     openai: ['gpt-4o-mini', 'gpt-4.1-mini', 'gpt-4o']
   };
 
   var PROVIDERS = {
-    gemini: { label: 'Gemini', model: 'gemini-2.5-flash', hint: 'Google AI Studio에서 무료 키를 받을 수 있어요.' },
+    gemini: { label: 'Gemini', model: 'gemini-3.8-flash', hint: 'Google AI Studio에서 무료 키를 받을 수 있어요.' },
     openai: { label: 'OpenAI', model: 'gpt-4o-mini', hint: 'platform.openai.com에서 키를 발급해요. (유료 크레딧 필요)' }
   };
+
+  /* 구세대 Gemini 모델명 → 최신 모델 자동 마이그레이션
+     (이미 키를 저장해 둔 사용자가 새로고침만 해도 바로 고쳐지도록) */
+  var LEGACY_GEMINI = {
+    'gemini-2.5-flash': 'gemini-3.8-flash',
+    'gemini-2.5-flash-lite': 'gemini-3.8-flash',
+    'gemini-2.5-flash-image': 'gemini-3.8-flash',
+    'gemini-2.5-pro': 'gemini-3.8-flash',
+    'gemini-2.0-flash': 'gemini-3.8-flash',
+    'gemini-2.0-flash-lite': 'gemini-3.8-flash',
+    'gemini-1.5-flash': 'gemini-3.8-flash',
+    'gemini-1.5-pro': 'gemini-3.8-flash'
+  };
+  var MIGRATED_MODEL = '';
+
+  function migrateGeminiModel(name) {
+    var m = str(name);
+    if (!m) return '';
+    if (LEGACY_GEMINI[m]) return LEGACY_GEMINI[m];
+    if (/^gemini-(1|2)([.\-]|$)/.test(m)) return 'gemini-3.8-flash'; /* 1.x·2.x 계열은 모두 최신으로 */
+    return m;
+  }
 
   var PROMPT = [
     '당신은 자동차 식별 전문가입니다. 사진에 나온 자동차 중 가장 크게·중앙에 있는 차량 1대를 식별하세요.',
@@ -216,8 +240,16 @@
         base.keys.openai = typeof s.keys.openai === 'string' ? s.keys.openai : '';
       }
       if (s.models && typeof s.models === 'object') {
-        if (str(s.models.gemini)) base.models.gemini = str(s.models.gemini);
+        var storedGemini = str(s.models.gemini);
+        var fixedGemini = migrateGeminiModel(storedGemini);
+        if (fixedGemini) base.models.gemini = fixedGemini;
         if (str(s.models.openai)) base.models.openai = str(s.models.openai);
+        /* 저장된 모델명이 구세대면 localStorage도 바로 새 이름으로 덮어씀 */
+        if (storedGemini && fixedGemini && fixedGemini !== storedGemini) {
+          MIGRATED_MODEL = fixedGemini;
+          s.models.gemini = fixedGemini;
+          try { localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); } catch (e2) { /* 저장 실패는 무시 */ }
+        }
       }
       base.sound = s.sound !== false;
       base.demo = s.demo === true;
@@ -813,9 +845,8 @@
         ]
       }],
       generationConfig: {
-        temperature: 0.15,
-        topP: 0.9,
-        maxOutputTokens: 4096,
+        /* Gemini 3 계열은 temperature·topP·topK를 무시(향후 400 오류)하므로 보내지 않음 */
+        maxOutputTokens: 8192,
         responseMimeType: 'application/json'
       }
     };
@@ -835,9 +866,16 @@
     }
     var text = '';
     if (cand && cand.content && Array.isArray(cand.content.parts)) {
-      text = cand.content.parts.map(function (p) { return p.text || ''; }).join('');
+      /* 3.x 모델은 사고(thought) 파트가 섞여 오므로 결과 텍스트만 이어 붙임 */
+      text = cand.content.parts
+        .filter(function (p) { return p && !p.thought; })
+        .map(function (p) { return p.text || ''; })
+        .join('');
     }
-    if (!text) throw new AppError('EMPTY', 'AI가 결과를 비워서 보냈어요. 다시 시도해 주세요.', JSON.stringify(json).slice(0, 200));
+    if (!text) {
+      throw new AppError('EMPTY', 'AI가 결과를 비워서 보냈어요. 다시 시도해 주세요.',
+        'finishReason: ' + ((cand && cand.finishReason) || 'UNKNOWN') + ' / ' + JSON.stringify(json).slice(0, 180));
+    }
     return parseModelJson(text);
   }
 
@@ -1352,6 +1390,7 @@
     state.settings.provider = p;
     state.settings.keys[p] = dom.keyInput.value.trim();
     var model = dom.modelInput.value.trim();
+    if (p === 'gemini') model = migrateGeminiModel(model) || PROVIDERS.gemini.model;
     state.settings.models[p] = model || PROVIDERS[p].model;
     state.settings.demo = !!dom.demoToggle.checked;
     if (persistSettings()) {
@@ -1433,6 +1472,12 @@
 
     on($('btnSaveSettings'), 'click', saveSettingsUI);
 
+    /* 저장할 때도 구세대 모델명이 들어오면 최신 모델로 바꿔 저장 */
+    on(dom.modelInput, 'change', function () {
+      var fixed = migrateGeminiModel(dom.modelInput.value);
+      if (fixed && fixed !== dom.modelInput.value.trim()) dom.modelInput.value = fixed;
+    });
+
     on($('btnClearKey'), 'click', function () {
       if (!window.confirm(PROVIDERS[settingsDraftProvider].label + ' API 키를 이 브라우저에서 지울까요?')) return;
       state.settings.keys[settingsDraftProvider] = '';
@@ -1495,6 +1540,13 @@
     bindEvents();
     setChipMode('STANDBY', false);
     setHint('카메라를 켜거나 사진을 골라 스캔해 보세요.');
+
+    /* 저장돼 있던 구세대 모델명을 자동으로 바꿨으면 한 번 알려 줌 */
+    if (MIGRATED_MODEL) {
+      setTimeout(function () {
+        toast('모델을 ' + MIGRATED_MODEL + '로 자동 업데이트했어요 · 이제 스캔이 다시 됩니다');
+      }, 600);
+    }
 
     if (!cameraSupported()) {
       dom.phDesc.innerHTML = '이 브라우저에서는 카메라를 바로 쓸 수 없어요.<br />갤러리 사진으로 스캔해 보세요.';

@@ -98,7 +98,7 @@ cloudflared tunnel --url http://localhost:8080
 
 | 제공자 | 키 발급 | 기본 모델 | 특징 |
 |---|---|---|---|
-| **Gemini** | <https://aistudio.google.com/apikey> → `API 키 만들기` | `gemini-2.5-flash` | 무료 등급으로 충분히 테스트 가능 |
+| **Gemini** | <https://aistudio.google.com/apikey> → `API 키 만들기` | `gemini-3.8-flash` | 무료 등급으로 충분히 테스트 가능 |
 | **OpenAI** | <https://platform.openai.com/api-keys> → `Create new secret key` | `gpt-4o-mini` | 결제 크레딧 필요, 사진 1장당 몇 원 수준 |
 
 - 키는 **그 브라우저의 localStorage에만** 저장되고, 어디로도 따로 보내지 않아요. (AI 제공자 서버로만 전송)
@@ -127,7 +127,7 @@ cloudflared tunnel --url http://localhost:8080
 | "HTTPS가 아니라..." 안내 | 위 3번(무료 배포)으로 HTTPS 주소를 만들어 접속하세요. `사진` 업로드는 HTTP에서도 됩니다. |
 | `401`/`403` 오류 | 키 앞뒤 공백, 복사 누락. 설정에서 키를 다시 붙여넣어 보세요. |
 | `429` 오류 | 무료 한도 초과. 잠시 뒤 다시, 또는 다른 제공자로 바꿔 보세요. |
-| `404` 오류 | 모델 이름이 틀렸어요. 설정의 모델 칸을 기본값(`gemini-2.5-flash`, `gpt-4o-mini`)으로. |
+| `404` 오류 | 모델 이름이 틀렸어요. 설정의 모델 칸을 기본값(`gemini-3.8-flash`, `gpt-4o-mini`)으로. 구버전 `gemini-2.5-flash`는 신규 사용자에게 닫혔어요. |
 | 결과가 엉뚱해요 | 차량이 작거나 어두우면 정확도가 떨어져요. 가까이·밝게·정면으로. |
 | 설정·도감이 사라져요 | 시크릿 모드에서는 저장이 안 돼요. 일반 창에서 사용하세요. |
 | 화면이 하얗게 떠요 | 파일을 직접 열지 말고 서버(2번)로 접속하세요. |
