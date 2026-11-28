@@ -875,11 +875,17 @@
         var raw = await callGemini(dataUrl, key, model);
         clearModelDown(model);
         if (i > 0) {
-          /* 자동 복구: 다음부터는 응답이 오는 모델로 바로 호출되게 저장 */
-          state.settings.models.gemini = model;
-          persistSettings();
+          /* 자동 복구: 다음부터는 응답이 오는 모델로 바로 호출되게 저장.
+             단 lite 계열은 '마지막 수단'이라 기본값으로 박아 두지 않음(다음 스캔에서 다시 상위 모델부터 시도) */
+          var isLite = /lite/.test(model);
+          if (!isLite) {
+            state.settings.models.gemini = model;
+            persistSettings();
+          }
           MIGRATED_MODEL = '';
-          toast(model + '로 자동 전환했어요 · 이제 스캔이 바로 됩니다');
+          toast(isLite
+            ? '응답이 없어 ' + model + '로 분석했어요'
+            : model + '로 자동 전환했어요 · 이제 스캔이 바로 됩니다');
         }
         return normalizeResult(raw);
       } catch (e) {
